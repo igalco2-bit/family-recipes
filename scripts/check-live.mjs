@@ -1,5 +1,5 @@
 // Read-only check of the recipes stored on the live site.
-// Usage: SITE_URL=https://<site> npm run check:live
+// Usage: SITE_URL=https://<site> FAMILY_ID=<12 chars> npm run check:live
 // Env: SITE_URL (required), FAMILY_CODE (sent as x-family-code if set).
 
 import { readFile } from 'node:fs/promises';
@@ -17,7 +17,9 @@ if (process.env.FAMILY_CODE) headers['x-family-code'] = process.env.FAMILY_CODE;
 
 let recipes;
 try {
-  const res = await fetch(`${SITE}/api/recipes`, { headers });
+  const FAMILY_ID = process.env.FAMILY_ID;
+  if (!FAMILY_ID) { console.error("usage: SITE_URL=https://<site> FAMILY_ID=<id> npm run check:live"); process.exit(2); }
+  const res = await fetch(`${SITE}/api/f/${FAMILY_ID}/recipes`, { headers });
   if (!res.ok) {
     console.error(`Failed to fetch recipes: HTTP ${res.status}`);
     process.exit(1);

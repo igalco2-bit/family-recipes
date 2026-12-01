@@ -6,6 +6,7 @@
     "dev": "wrangler pages dev --port 8788",
     "dev:netlify": "netlify dev --offline --no-open --port 8888",
     "test": "playwright test",
+    "test:unit": "node --test tests/unit/",
     "check:live": "node scripts/check-live.mjs"
   },
   "dependencies": {

@@ -61,6 +61,9 @@
             height: 100%;
             border: 0;
         }
+        body:not([data-mode="family"]) .fam-only { display: none !important; }
+        .toast-item { animation: toastIn .2s ease-out; }
+        @keyframes toastIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
         @media print {
             body > *:not(#viewModal) { display: none !important; }
             body { background: #fff !important; }
@@ -73,23 +76,64 @@
         }
     </style>
 </head>
-<body class="min-h-screen flex flex-col font-sans">
+<body data-mode="loading" class="min-h-screen flex flex-col font-sans">
 
     <!-- סרגל עליון -->
     <header class="bg-gradient-to-r from-amber-700 via-amber-600 to-amber-800 text-white shadow-lg py-8 px-4 text-center">
         <div class="max-w-5xl mx-auto">
-            <h1 class="font-heading text-4xl sm:text-5xl font-bold tracking-tight mb-2">📖 ספר המתכונים המשפחתי</h1>
+            <h1 id="familyTitle" class="font-heading text-3xl sm:text-5xl font-bold tracking-tight mb-2 break-words">📖 ספר המתכונים המשפחתי</h1>
             <p class="text-amber-100 text-lg opacity-90">הטעמים, המסורת והחידודים של הבית</p>
-            <nav id="catNav" class="flex flex-wrap justify-center gap-2 mt-5"></nav>
-            <p id="syncStatus" class="text-amber-200 text-xs mt-3 min-h-[1rem]"></p>
+            <button type="button" id="shareBtn" data-testid="share-family" onclick="shareFamily()" class="fam-only mt-4 bg-white/15 hover:bg-white/25 border border-white/40 text-white text-sm font-semibold px-4 py-1.5 rounded-full transition">🔗 שיתוף</button>
+            <nav id="catNav" class="fam-only flex flex-wrap justify-center gap-2 mt-5"></nav>
+            <p id="syncStatus" class="fam-only text-amber-200 text-xs mt-3 min-h-[1rem]"></p>
         </div>
     </header>
 
     <!-- תוכן מרכזי -->
     <main class="max-w-6xl w-full mx-auto px-4 pt-8 pb-12 flex-grow">
         
+        <!-- דף נחיתה (כניסה ראשית בלי משפחה) -->
+        <section id="landing" data-testid="landing" class="hidden max-w-xl mx-auto space-y-6">
+            <div class="bg-white rounded-2xl border border-stone-200 shadow-sm p-6">
+                <h2 class="text-2xl font-bold text-amber-800 font-heading mb-2">ספר מתכונים פרטי לכל משפחה</h2>
+                <p class="text-stone-600 text-sm leading-relaxed">כל משפחה מקבלת ספר משלה בקישור סודי. כל מי שיש לו את הקישור יכול לקרוא ולהוסיף מתכונים, ורק בספר הזה.</p>
+            </div>
+            <div class="bg-white rounded-2xl border border-stone-200 shadow-sm p-6">
+                <h3 class="font-bold text-stone-800 mb-3">יצירת ספר חדש</h3>
+                <input id="familyName" data-testid="family-name-input" type="text" maxlength="60" placeholder="למשל: משפחת כהן"
+                       class="w-full px-4 py-2.5 border border-stone-200 rounded-xl focus:ring-2 focus:ring-amber-500 focus:outline-none mb-3">
+                <button id="createFamilyBtn" data-testid="create-family" type="button" onclick="createFamily()" class="w-full bg-amber-600 hover:bg-amber-700 text-white font-semibold py-2.5 rounded-xl shadow transition">צרו ספר מתכונים</button>
+                <p id="createError" class="hidden text-sm text-red-600 mt-2"></p>
+            </div>
+            <div class="bg-white rounded-2xl border border-stone-200 shadow-sm p-6">
+                <h3 class="font-bold text-stone-800 mb-3">כבר יש לכם קישור?</h3>
+                <div class="flex gap-2">
+                    <input id="joinLink" data-testid="join-input" type="text" dir="ltr" placeholder="הדביקו קישור או קוד"
+                           class="flex-1 min-w-0 px-4 py-2.5 border border-stone-200 rounded-xl focus:ring-2 focus:ring-amber-500 focus:outline-none">
+                    <button data-testid="join-open" type="button" onclick="joinFamily()" class="border border-amber-700 text-amber-800 font-semibold px-5 py-2.5 rounded-xl hover:bg-amber-50 transition">פתחו</button>
+                </div>
+                <p id="joinError" data-testid="join-error" class="hidden text-sm text-red-600 mt-2"></p>
+            </div>
+        </section>
+
+        <!-- ספר לא נמצא -->
+        <section id="notFound" data-testid="not-found" class="hidden max-w-xl mx-auto text-center bg-white rounded-2xl border border-stone-200 shadow-sm p-8">
+            <span class="text-4xl block mb-3">🔍</span>
+            <h2 class="text-xl font-bold text-stone-800 mb-2">הספר לא נמצא</h2>
+            <p class="text-stone-500 text-sm mb-5">בדקו שהקישור מלא ונכון, או צרו ספר חדש.</p>
+            <a href="/" class="inline-block bg-amber-600 hover:bg-amber-700 text-white font-semibold px-6 py-2.5 rounded-xl transition">לדף הראשי</a>
+        </section>
+
+        <!-- באנר ברוכים הבאים (פעם אחת אחרי יצירה) -->
+        <div id="welcomeBanner" data-testid="welcome-banner" class="hidden fam-only max-w-2xl mx-auto mb-6 bg-amber-50 border border-amber-300 rounded-2xl p-4 text-amber-900 relative">
+            <button type="button" onclick="document.getElementById('welcomeBanner').classList.add('hidden')" class="absolute top-2 left-3 text-amber-700 text-xl" aria-label="סגור">✕</button>
+            <p class="font-bold mb-1">🎉 ספר המתכונים נוצר!</p>
+            <p class="text-sm mb-3">שלחו את הקישור לבני המשפחה כדי שכולם יוכלו לקרוא ולהוסיף מתכונים.</p>
+            <button type="button" data-testid="welcome-share" onclick="shareFamily()" class="bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold px-4 py-2 rounded-xl transition">🔗 שיתוף הקישור</button>
+        </div>
+
         <!-- חיפוש והוספת מתכון: מתחת לכותרת, מחוץ לה -->
-        <div class="max-w-2xl mx-auto mb-8 flex gap-3 items-center">
+        <div class="fam-only max-w-2xl mx-auto mb-8 flex gap-3 items-center">
             <div class="relative flex-1">
                 <span class="absolute inset-y-0 right-4 flex items-center text-stone-400 text-lg">🔍</span>
                 <input type="text" id="searchInput" placeholder="חיפוש מתכון, רכיב או הערה..."
@@ -102,12 +146,16 @@
         </div>
 
         <!-- רשת מתכונים -->
-        <div id="recipeGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div id="recipeGrid" class="fam-only grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
             <!-- כרטיסיות מתכון ייטענו כאן -->
         </div>
 
     </main>
-    <p class="no-print text-center text-xs text-stone-400 pb-6">גרסה 12.15 – קטגוריה חובה ואייקון למסך הבית</p>
+    <div class="fam-only no-print flex justify-center gap-3 flex-wrap px-4 pb-3">
+        <button type="button" data-testid="open-trash" onclick="openTrash()" class="text-sm text-stone-600 hover:text-amber-700 border border-stone-300 bg-white rounded-xl px-4 py-2 transition">🗑️ סל מחזור</button>
+        <button type="button" data-testid="open-backups" onclick="openBackups()" class="text-sm text-stone-600 hover:text-amber-700 border border-stone-300 bg-white rounded-xl px-4 py-2 transition">💾 גיבויים</button>
+    </div>
+    <p class="no-print text-center text-xs text-stone-400 pb-6 px-4">גרסה 13.0 – ספר פרטי לכל משפחה, סל מחזור וגיבויים</p>
 
     <!-- מודאל הוספת / עריכת מתכון -->
     <div id="recipeModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop overflow-y-auto">
@@ -227,40 +275,245 @@
     </div>
 
 
-    <script src="recipe-rules.js"></script>
-    <script>
-        // ניהול המידע: localStorage כמטמון מקומי + סנכרון לשרת (Netlify Blobs) כדי שכל המכשירים יראו אותו דבר
-        const API = '/api/recipes';
-        let recipes = [];
-        try { recipes = JSON.parse(localStorage.getItem('family_recipes')) || []; } catch (e) { recipes = []; }
-        const saveLocal = () => { try { localStorage.setItem('family_recipes', JSON.stringify(recipes)); } catch (e) { } };
-        const getDeleted = () => { try { return JSON.parse(localStorage.getItem('family_recipes_deleted')) || []; } catch (e) { return []; } };
-        const setDeleted = a => { try { localStorage.setItem('family_recipes_deleted', JSON.stringify(a)); } catch (e) { } };
-        const setSyncStatus = t => { const el = document.getElementById('syncStatus'); if (el) el.textContent = t; };
+    <!-- אישור מחיקה -->
+    <div id="confirmDelete" data-testid="confirm-delete-modal" class="fixed inset-0 z-[60] hidden items-center justify-center p-4 modal-backdrop">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-6 relative border border-stone-100">
+            <button type="button" onclick="closeConfirmDelete()" class="absolute top-3 left-4 text-stone-400 hover:text-stone-700 text-2xl font-bold" aria-label="סגור">✕</button>
+            <h2 class="text-xl font-bold text-stone-800 mb-2 font-heading">למחוק את המתכון?</h2>
+            <p class="text-stone-600 mb-5">המתכון <b id="confirmDeleteName"></b> יימחק מהספר. אפשר יהיה לשחזר אותו מסל המחזור.</p>
+            <div class="flex justify-end gap-3">
+                <button type="button" data-testid="cancel-delete" onclick="closeConfirmDelete()" class="px-5 py-2.5 border border-stone-300 rounded-xl text-stone-600 hover:bg-stone-50 font-semibold transition">ביטול</button>
+                <button type="button" data-testid="confirm-delete" onclick="confirmDeleteRecipe()" class="px-6 py-2.5 bg-red-600 hover:bg-red-700 text-white rounded-xl font-semibold shadow transition">מחיקה</button>
+            </div>
+        </div>
+    </div>
 
-        async function api(method, path = '', body) {
+    <!-- סל מחזור -->
+    <div id="trashModal" data-testid="trash-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop overflow-y-auto">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 my-8 relative max-h-[90vh] overflow-y-auto border border-stone-100">
+            <button type="button" onclick="closeTrash()" class="absolute top-4 left-4 text-stone-400 hover:text-stone-700 text-2xl font-bold" aria-label="סגור">✕</button>
+            <h2 class="text-2xl font-bold text-amber-800 mb-1 font-heading">🗑️ סל מחזור</h2>
+            <p class="text-xs text-stone-500 mb-4">מתכונים נמחקים לצמיתות אחרי 30 יום</p>
+            <div id="trashList" class="space-y-2"></div>
+        </div>
+    </div>
+
+    <!-- גיבויים -->
+    <div id="backupsModal" data-testid="backups-modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop overflow-y-auto">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 my-8 relative max-h-[90vh] overflow-y-auto border border-stone-100">
+            <button type="button" onclick="closeBackups()" class="absolute top-4 left-4 text-stone-400 hover:text-stone-700 text-2xl font-bold" aria-label="סגור">✕</button>
+            <h2 class="text-2xl font-bold text-amber-800 mb-1 font-heading">💾 גיבויים</h2>
+            <p class="text-xs text-stone-500 mb-4">גיבוי נשמר אוטומטית פעם ביום (14 הגיבויים האחרונים)</p>
+            <div id="backupsList" class="space-y-2"></div>
+        </div>
+    </div>
+
+    <!-- הודעות קצרות -->
+    <div id="toastBox" class="fixed bottom-4 inset-x-4 z-[70] flex flex-col items-center gap-2 pointer-events-none"></div>
+
+    <script src="/recipe-rules.js"></script>
+    <script>
+        // ניהול המידע: localStorage כמטמון מקומי + סנכרון לשרת (Cloudflare KV) כדי שכל המכשירים יראו אותו דבר.
+        // לכל משפחה ספר פרטי בכתובת /f/<familyId>, וכל המפתחות המקומיים והקריאות לשרת הם לפי המשפחה.
+        const FAM_RE = /^[A-Za-z0-9]{12}$/;
+        const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+        const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { } };
+        const lsDel = k => { try { localStorage.removeItem(k); } catch (e) { } };
+
+        // זיהוי מצב לפני כל רינדור או סנכרון: דף ראשי / ספר משפחה / כתובת ספר לא תקינה
+        let MODE = 'root', FAMILY = null;
+        {
+            const m = location.pathname.match(/^\/f\/([^\/]*)\/?$/);
+            if (m && FAM_RE.test(m[1])) { MODE = 'family'; FAMILY = m[1]; }
+            else if (location.pathname.startsWith('/f/') || m) MODE = 'bad';
+        }
+        const API = FAMILY ? '/api/f/' + FAMILY : '';
+        const K_RECIPES = 'recipes:' + FAMILY, K_DELETED = 'deleted:' + FAMILY, K_NAME = 'family_name:' + FAMILY;
+        document.body.dataset.mode = MODE === 'family' ? 'family' : 'loading';
+
+        let recipes = [];
+        if (FAMILY) { try { recipes = JSON.parse(lsGet(K_RECIPES)) || []; } catch (e) { recipes = []; } }
+        const saveLocal = () => { if (FAMILY) lsSet(K_RECIPES, JSON.stringify(recipes)); };
+        const getDeleted = () => { try { return JSON.parse(lsGet(K_DELETED)) || []; } catch (e) { return []; } };
+        const setDeleted = a => { if (FAMILY) lsSet(K_DELETED, JSON.stringify(a)); };
+        // זיכרון מחיקות אחרונות: KV יכול להחזיר מתכון שנמחק עד כדקה אחרי המחיקה, אז לא מחזירים אותו בסנכרון
+        const K_TOMB = 'tomb:' + FAMILY, TOMB_MS = 3 * 60 * 1000;
+        const getTombs = () => { try { return JSON.parse(lsGet(K_TOMB)) || {}; } catch (e) { return {}; } };
+        const setTombs = t => { if (FAMILY) lsSet(K_TOMB, JSON.stringify(t)); };
+        const addTomb = id => setTombs({ ...getTombs(), [id]: Date.now() });
+        const removeTomb = id => { const t = getTombs(); delete t[id]; setTombs(t); };
+        const setSyncStatus = t => { const el = document.getElementById('syncStatus'); if (el) el.textContent = t; };
+        const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+        // קריאה לכתובת מלאה בשרת. 401 = קוד משפחה גלובלי (אם הוגדר בשרת) ואז מבקשים אותו פעם אחת
+        async function rawApi(method, url, body) {
             for (let attempt = 0; attempt < 2; attempt++) {
-                const res = await fetch(API + path, {
+                const res = await fetch(url, {
                     method, cache: 'no-store',
-                    headers: { 'x-family-code': localStorage.getItem('family_code') || '', ...(body ? { 'content-type': 'application/json' } : {}) },
+                    headers: { 'x-family-code': lsGet('family_code') || '', ...(body ? { 'content-type': 'application/json' } : {}) },
                     body: body ? JSON.stringify(body) : undefined
                 });
                 if (res.status === 401) {
-                    localStorage.removeItem('family_code');
+                    lsDel('family_code');
                     if (attempt === 0) {
                         const c = prompt('הכניסו את קוד המשפחה');
                         if (!c) throw new Error('no code');
-                        localStorage.setItem('family_code', c.trim());
+                        lsSet('family_code', c.trim());
                         continue;
                     }
                 }
-                if (!res.ok) throw new Error('HTTP ' + res.status);
+                if (!res.ok) { const err = new Error('HTTP ' + res.status); err.status = res.status; throw err; }
                 return res;
             }
+        }
+        const api = (method, path = '', body) => rawApi(method, API + path, body);
+
+        // ---------- הודעות קצרות (toast) ----------
+        function showToast(msg, opts = {}) {
+            const box = document.getElementById('toastBox');
+            const el = document.createElement('div');
+            el.className = 'toast-item pointer-events-auto bg-stone-800 text-white text-sm rounded-xl shadow-lg px-4 py-3 flex items-center gap-3 max-w-md';
+            if (opts.testid) el.dataset.testid = opts.testid;
+            const t = document.createElement('span'); t.textContent = msg; el.appendChild(t);
+            const close = () => { clearTimeout(timer); el.remove(); };
+            if (opts.action) {
+                const b = document.createElement('button');
+                b.type = 'button'; b.textContent = opts.action.label;
+                if (opts.action.testid) b.dataset.testid = opts.action.testid;
+                b.className = 'font-bold text-amber-300 hover:text-amber-200 underline shrink-0';
+                b.onclick = () => { close(); opts.action.onClick(); };
+                el.appendChild(b);
+            }
+            const timer = setTimeout(close, opts.ms || 3000);
+            box.appendChild(el);
+            return close;
+        }
+
+        // ---------- מודאלים: פתיחה/סגירה ו-Esc ----------
+        const showModal = id => { const el = document.getElementById(id); el.classList.remove('hidden'); el.classList.add('flex'); };
+        const hideModal = id => { const el = document.getElementById(id); el.classList.add('hidden'); el.classList.remove('flex'); };
+        const isOpen = id => !document.getElementById(id).classList.contains('hidden');
+        document.addEventListener('keydown', e => {
+            if (e.key !== 'Escape') return;
+            if (isOpen('confirmDelete')) closeConfirmDelete();
+            else if (isOpen('trashModal')) closeTrash();
+            else if (isOpen('backupsModal')) closeBackups();
+            else if (isOpen('viewModal')) closeViewModal();
+            else if (isOpen('recipeModal')) closeModal();
+        });
+
+        // ---------- מצבי כניסה ----------
+        function showOnly(sectionId) {
+            document.getElementById('landing').classList.toggle('hidden', sectionId !== 'landing');
+            document.getElementById('notFound').classList.toggle('hidden', sectionId !== 'notFound');
+            document.body.dataset.mode = sectionId === 'family' ? 'family' : sectionId;
+        }
+
+        function setFamilyTitle(name) {
+            const h = document.getElementById('familyTitle');
+            h.textContent = '📖 ספר המתכונים של ' + name;
+            document.title = 'ספר המתכונים של ' + name;
+        }
+
+        function showNotFound() {
+            if (FAMILY) { lsDel('last_family'); lsDel(K_RECIPES); lsDel(K_DELETED); lsDel(K_NAME); }
+            recipes = [];
+            showOnly('notFound');
+        }
+
+        async function initFamily() {
+            lsSet('last_family', FAMILY);
+            document.getElementById('familyTitle').dataset.testid = 'family-title';
+            const cached = lsGet(K_NAME);
+            if (cached) setFamilyTitle(cached);
+            if (sessionStorage.getItem('just_created')) {
+                try { sessionStorage.removeItem('just_created'); } catch (e) { }
+                document.getElementById('welcomeBanner').classList.remove('hidden');
+            }
+            renderRecipes();
+            try {
+                const fam = await (await api('GET')).json();
+                if (fam && fam.name) { lsSet(K_NAME, fam.name); setFamilyTitle(fam.name); }
+            } catch (e) {
+                if (e.status === 404) { showNotFound(); return; }
+            }
+            syncRecipes();
+            setInterval(() => { if (!document.hidden) syncRecipes(); }, 60000);
+            document.addEventListener('visibilitychange', () => { if (!document.hidden) syncRecipes(); });
+        }
+
+        // הספר הישן (לפני v13) עובר אוטומטית למשפחה חדשה, לפי הוכחה מה-localStorage של המכשיר
+        async function tryLegacyClaim() {
+            let old = [];
+            try { old = JSON.parse(lsGet('family_recipes')) || []; } catch (e) { }
+            const proof = old.filter(r => r && r._synced && r.id && r.createdAt).slice(0, 30).map(r => ({ id: r.id, createdAt: r.createdAt }));
+            if (!proof.length) return false;
+            try {
+                const res = await rawApi('POST', '/api/legacy-claim', { recipes: proof });
+                const { id } = await res.json();
+                if (!FAM_RE.test(id || '')) return false;
+                lsSet('recipes:' + id, JSON.stringify(old));
+                const oldDel = lsGet('family_recipes_deleted');
+                if (oldDel) lsSet('deleted:' + id, oldDel);
+                lsSet('last_family', id);
+                lsDel('family_recipes'); lsDel('family_recipes_deleted');
+                location.replace('/f/' + id);
+                return true;
+            } catch (e) { return false; }
+        }
+
+        async function initRoot() {
+            const last = lsGet('last_family');
+            if (last && FAM_RE.test(last)) { location.replace('/f/' + last); return; }
+            if (await tryLegacyClaim()) return;
+            showOnly('landing');
+        }
+
+        async function createFamily() {
+            const name = document.getElementById('familyName').value.trim();
+            const err = document.getElementById('createError');
+            const btn = document.getElementById('createFamilyBtn');
+            err.classList.add('hidden');
+            if (!name) { err.textContent = 'כתבו שם למשפחה'; err.classList.remove('hidden'); return; }
+            btn.disabled = true;
+            try {
+                const { id } = await (await rawApi('POST', '/api/families', { name })).json();
+                lsSet('last_family', id);
+                try { sessionStorage.setItem('just_created', '1'); } catch (e) { }
+                location.href = '/f/' + id;
+            } catch (e) {
+                err.textContent = 'לא הצלחנו ליצור את הספר. נסו שוב.'; err.classList.remove('hidden');
+                btn.disabled = false;
+            }
+        }
+
+        function joinFamily() {
+            const v = document.getElementById('joinLink').value.trim();
+            const err = document.getElementById('joinError');
+            const m = v.match(/\/f\/([A-Za-z0-9]{12})(?![A-Za-z0-9])/);
+            const id = m ? m[1] : (FAM_RE.test(v) ? v : null);
+            if (!id) { err.textContent = 'הקישור לא תקין'; err.classList.remove('hidden'); return; }
+            err.classList.add('hidden');
+            location.href = '/f/' + id;
+        }
+        document.getElementById('familyName').addEventListener('keydown', e => { if (e.key === 'Enter') createFamily(); });
+        document.getElementById('joinLink').addEventListener('keydown', e => { if (e.key === 'Enter') joinFamily(); });
+
+        // ---------- שיתוף ----------
+        async function shareFamily() {
+            const url = location.origin + '/f/' + FAMILY;
+            const title = document.getElementById('familyTitle').textContent.replace(/^📖\s*/, '');
+            if (navigator.share) {
+                try { await navigator.share({ title, text: 'הצטרפו לספר המתכונים שלנו', url }); return; }
+                catch (e) { if (e && e.name === 'AbortError') return; }
+            }
+            try { await navigator.clipboard.writeText(url); showToast('הקישור הועתק'); }
+            catch (e) { window.prompt('העתיקו את הקישור', url); }
         }
 
         let syncing = false, resync = false;
         async function syncRecipes() {
+            if (!FAMILY) return;
             if (syncing) { resync = true; return; }
             syncing = true;
             try {
@@ -268,13 +521,17 @@
                 // 1) מחיקות שממתינות לשרת
                 let del = getDeleted();
                 for (const id of [...del]) {
-                    await api('DELETE', '?id=' + encodeURIComponent(id));
+                    try { await api('DELETE', '/recipes?id=' + encodeURIComponent(id)); }
+                    catch (e) { if (e.status !== 404) throw e; }   // כבר לא קיים בשרת: מנקים מהתור
                     del = del.filter(x => x !== id);
                     setDeleted(del);
                 }
                 // 2) משיכת המצב מהשרת ומיזוג
-                const server = await (await api('GET')).json();
-                const sMap = new Map(server.map(r => [r.id, r]));
+                const server = await (await api('GET', '/recipes')).json();
+                const tombs = getTombs(), now = Date.now();
+                for (const id in tombs) if (now - tombs[id] > TOMB_MS) delete tombs[id];
+                setTombs(tombs);
+                const sMap = new Map(server.filter(r => !tombs[r.id]).map(r => [r.id, r]));
                 const merged = [], toUpload = [];
                 for (const l of recipes) {
                     const s = sMap.get(l.id);
@@ -288,7 +545,7 @@
                 // 3) העלאת מה שחדש מקומית
                 for (const l of toUpload) {
                     const { _synced, ...pub } = l;
-                    await api('PUT', '', pub);
+                    await api('PUT', '/recipes', pub);
                     l._synced = true;
                 }
                 const changed = JSON.stringify(merged) !== JSON.stringify(recipes);
@@ -305,7 +562,7 @@
                 if (resync) { resync = false; syncRecipes(); }
             }
         }
-        document.addEventListener('visibilitychange', () => { if (!document.hidden) syncRecipes(); });
+        async function waitSync() { while (syncing) await sleep(100); }
 
         // מצב בישול: מניעת כיבוי מסך בזמן שמתכון פתוח (Screen Wake Lock)
         let wakeLock = null;
@@ -331,7 +588,6 @@
             const vm = document.getElementById('viewModal');
             if (!document.hidden && vm && !vm.classList.contains('hidden')) acquireWakeLock();
         });
-        setInterval(() => { if (!document.hidden) syncRecipes(); }, 60000);
 
         // הצגת כל המתכונים
         function renderRecipes(list) {
@@ -544,16 +800,144 @@
             syncRecipes();
         }
 
-        // מחיקת מתכון
+        // מחיקת מתכון: אישור במודאל, ואחריו הודעת "ביטול" ל-10 שניות
+        let pendingDeleteId = null;
         function deleteRecipe(id) {
-            if (confirm('האם למחוק מתכון זה מספר המתכונים?')) {
-                recipes = recipes.filter(r => r.id !== id);
-                saveLocal();
-                setDeleted([...getDeleted(), id]);
-                renderRecipes();
-                syncRecipes();
+            const r = recipes.find(x => x.id === id);
+            if (!r) return;
+            pendingDeleteId = id;
+            document.getElementById('confirmDeleteName').textContent = r.name || '';
+            showModal('confirmDelete');
+        }
+        function closeConfirmDelete() { pendingDeleteId = null; hideModal('confirmDelete'); }
+
+        function confirmDeleteRecipe() {
+            const id = pendingDeleteId;
+            closeConfirmDelete();
+            const r = recipes.find(x => x.id === id);
+            if (!r) return;
+            recipes = recipes.filter(x => x.id !== id);
+            saveLocal();
+            setDeleted([...getDeleted().filter(x => x !== id), id]);
+            addTomb(id);
+            applyFilters();
+            syncRecipes();
+            showToast(`המתכון "${r.name || ''}" נמחק`, { ms: 10000, testid: 'undo-toast', action: { label: 'ביטול', testid: 'undo-delete', onClick: () => undoDelete(r) } });
+        }
+
+        async function undoDelete(r) {
+            await waitSync();   // לא מתערבים באמצע סנכרון
+            const queued = getDeleted().includes(r.id);
+            recipes = recipes.filter(x => x.id !== r.id);   // סנכרון בינתיים אולי כבר החזיר אותו: לא לשכפל
+            removeTomb(r.id);
+            if (queued) {
+                setDeleted(getDeleted().filter(x => x !== r.id));   // המחיקה עוד לא נשלחה
+                recipes.unshift({ ...r });
+            } else {
+                let ok = true;
+                try { await api('POST', '/restore', { id: r.id }); } catch (e) { ok = false; }
+                recipes.unshift({ ...r, _synced: ok });             // אם השחזור נכשל, ההעלאה הבאה (PUT) תחזיר אותו
+            }
+            saveLocal();
+            applyFilters();
+            syncRecipes();
+        }
+
+        // ---------- סל מחזור ----------
+        const fmtDate = iso => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleDateString('he-IL'); };
+        async function openTrash() {
+            showModal('trashModal');
+            const list = document.getElementById('trashList');
+            list.innerHTML = '<p class="text-stone-400 text-sm">טוען...</p>';
+            try {
+                const items = await (await api('GET', '/trash')).json();
+                if (!items.length) { list.innerHTML = '<p class="text-stone-500 text-center py-6">סל המחזור ריק</p>'; return; }
+                list.innerHTML = items.map(r => `
+                    <div data-testid="trash-item" class="flex items-center justify-between gap-3 border border-stone-200 rounded-xl px-4 py-3">
+                        <div class="min-w-0">
+                            <div class="font-semibold text-stone-800 break-words">${escapeHtml(r.name)}</div>
+                            <div class="text-xs text-stone-500">נמחק ב-${escapeHtml(fmtDate(r.deletedAt))}</div>
+                        </div>
+                        <button type="button" data-testid="trash-restore" data-id="${escapeHtml(r.id)}" class="shrink-0 bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold px-4 py-1.5 rounded-lg transition">שחזור</button>
+                    </div>`).join('');
+                list.querySelectorAll('[data-id]').forEach(b => b.onclick = () => restoreFromTrash(b.dataset.id, b));
+            } catch (e) {
+                list.innerHTML = '<p class="text-red-600 text-sm">לא הצלחנו לטעון את סל המחזור</p>';
             }
         }
+        async function restoreFromTrash(id, btn) {
+            btn.disabled = true;
+            try {
+                await api('POST', '/restore', { id });
+                removeTomb(id);
+                showToast('המתכון שוחזר');
+                await openTrash();
+                syncRecipes();
+            } catch (e) { btn.disabled = false; showToast('השחזור נכשל'); }
+        }
+        function closeTrash() { hideModal('trashModal'); }
+
+        // ---------- גיבויים ----------
+        const fmtBackupDate = d => d.split('-').reverse().join('/');
+        async function openBackups() {
+            showModal('backupsModal');
+            const list = document.getElementById('backupsList');
+            list.innerHTML = '<p class="text-stone-400 text-sm">טוען...</p>';
+            try {
+                const items = await (await api('GET', '/backups')).json();
+                if (!items.length) { list.innerHTML = '<p class="text-stone-500 text-center py-6">אין גיבויים עדיין</p>'; return; }
+                list.innerHTML = items.map(b => `
+                    <div data-testid="backup-item" data-date="${escapeHtml(b.date)}" class="border border-stone-200 rounded-xl px-4 py-3">
+                        <div class="flex items-center justify-between gap-3 flex-wrap">
+                            <div><span class="font-semibold text-stone-800">${escapeHtml(fmtBackupDate(b.date))}</span> <span class="text-xs text-stone-500">${escapeHtml(b.count)} מתכונים</span></div>
+                            <div class="flex gap-2">
+                                <button type="button" data-testid="backup-download" data-act="dl" class="border border-amber-700 text-amber-800 text-sm font-semibold px-3 py-1.5 rounded-lg hover:bg-amber-50 transition">הורדה</button>
+                                <button type="button" data-testid="backup-restore" data-act="rs" class="bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold px-3 py-1.5 rounded-lg transition">שחזור</button>
+                            </div>
+                        </div>
+                        <div class="confirm-box hidden mt-3 bg-red-50 border border-red-200 rounded-lg p-3 text-sm text-red-800">
+                            <p class="mb-2">לשחזר את הספר למצב של ${escapeHtml(fmtBackupDate(b.date))}? מתכונים שנוספו מאז יועברו לסל המחזור.</p>
+                            <div class="flex gap-2">
+                                <button type="button" data-testid="backup-restore-confirm" data-act="ok" class="bg-red-600 hover:bg-red-700 text-white font-semibold px-3 py-1.5 rounded-lg transition">כן, שחזר</button>
+                                <button type="button" data-act="no" class="border border-stone-300 text-stone-600 bg-white font-semibold px-3 py-1.5 rounded-lg transition">ביטול</button>
+                            </div>
+                        </div>
+                    </div>`).join('');
+                list.querySelectorAll('[data-act]').forEach(btn => btn.onclick = () => {
+                    const row = btn.closest('[data-date]'), date = row.dataset.date, box = row.querySelector('.confirm-box');
+                    const act = btn.dataset.act;
+                    if (act === 'dl') downloadBackup(date);
+                    else if (act === 'rs') box.classList.remove('hidden');
+                    else if (act === 'no') box.classList.add('hidden');
+                    else if (act === 'ok') restoreBackup(date, btn);
+                });
+            } catch (e) {
+                list.innerHTML = '<p class="text-red-600 text-sm">לא הצלחנו לטעון את הגיבויים</p>';
+            }
+        }
+        async function downloadBackup(date) {
+            try {
+                const snap = await (await api('GET', '/backups/' + encodeURIComponent(date))).json();
+                const blob = new Blob([JSON.stringify(snap, null, 2)], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url; a.download = `recipes-${date}.json`;
+                document.body.appendChild(a); a.click(); a.remove();
+                setTimeout(() => URL.revokeObjectURL(url), 1000);
+            } catch (e) { showToast('ההורדה נכשלה'); }
+        }
+        async function restoreBackup(date, btn) {
+            btn.disabled = true;
+            try {
+                await waitSync();
+                await api('POST', '/backups/restore', { date });
+                recipes = []; setDeleted([]); setTombs({}); saveLocal();   // מנקים מטמון כדי שמצב השרת ינצח
+                closeBackups();
+                showToast('שוחזר');
+                syncRecipes();
+            } catch (e) { btn.disabled = false; showToast('השחזור נכשל'); }
+        }
+        function closeBackups() { hideModal('backupsModal'); }
 
         // הצגת מתכון מלא
         function viewRecipe(id) {
@@ -1029,9 +1413,10 @@
             } catch (e) { return ''; }
         }
 
-        // טעינה ראשונית
-        renderRecipes();
-        syncRecipes();
+        // טעינה ראשונית (לפי המצב שזוהה בתחילת הסקריפט)
+        if (MODE === 'family') initFamily();
+        else if (MODE === 'bad') showNotFound();
+        else initRoot();
     </script>
 </body>
 </html>

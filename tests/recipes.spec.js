@@ -20,16 +20,25 @@ function makeRecipe(overrides = {}) {
 
 // wakeLock: 'mock' installs a fake navigator.wakeLock that records calls,
 // 'none' removes navigator.wakeLock, anything else keeps the browser default.
+const FID = 'TestFamily01';
+
 async function setup(page, recipes, { wakeLock } = {}) {
-  await page.route('**/api/recipes**', (route) => {
-    if (route.request().method() === 'GET') return route.fulfill({ json: recipes });
+  await page.route(`**/api/f/${FID}**`, (route) => {
+    const req = route.request();
+    const { pathname } = new URL(req.url());
+    const isGet = req.method() === 'GET';
+    if (pathname === `/api/f/${FID}`) return route.fulfill({ json: { id: FID, name: 'משפחת בדיקה' } });
+    if (pathname.endsWith('/recipes') && isGet) return route.fulfill({ json: recipes });
+    if (pathname.endsWith('/trash') && isGet) return route.fulfill({ json: [] });
+    if (pathname.endsWith('/backups') && isGet) return route.fulfill({ json: [] });
     return route.fulfill({ json: { ok: true } });
   });
 
   await page.addInitScript(
-    ([items, mode]) => {
+    ([items, mode, fid]) => {
+      localStorage.setItem('last_family', fid);
       localStorage.setItem(
-        'family_recipes',
+        'recipes:' + fid,
         JSON.stringify(items.map((r) => ({ ...r, _synced: true }))),
       );
 
@@ -55,10 +64,10 @@ async function setup(page, recipes, { wakeLock } = {}) {
         delete Navigator.prototype.wakeLock;
       }
     },
-    [recipes, wakeLock ?? 'default'],
+    [recipes, wakeLock ?? 'default', FID],
   );
 
-  await page.goto('/');
+  await page.goto('/f/' + FID);
 }
 
 // The card is the nearest ancestor of the recipe's h3 that holds its view button.
