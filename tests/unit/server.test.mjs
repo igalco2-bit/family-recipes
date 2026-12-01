@@ -142,13 +142,29 @@ describe('POST /api/families', () => {
     const res = await call(families.onRequestPost, {
       method: 'POST',
       url: '/api/families',
-      body: { name: 'משפחת כהן' },
+      body: { name: 'כהן' },
       env,
     });
     assert.equal(res.status, 201);
     assert.match(res.json.id, /^[A-Za-z0-9]{12}$/);
-    assert.equal(res.json.name, 'משפחת כהן');
+    assert.equal(res.json.name, 'כהן');
     assert.ok(env.kv.has(`fam:${res.json.id}`));
+  });
+
+  test('leading "משפחת" is stripped from the stored name', async () => {
+    const env = makeEnv();
+    const res = await call(families.onRequestPost, { method: 'POST', url: '/api/families', body: { name: 'משפחת לוי' }, env });
+    assert.equal(res.status, 201);
+    assert.equal(res.json.name, 'לוי');
+  });
+
+  test('name that is only "משפחת" is rejected with 400', async () => {
+    const env = makeEnv();
+    for (const name of ['משפחת', 'משפחת ', ' משפחת - ']) {
+      const res = await call(families.onRequestPost, { method: 'POST', url: '/api/families', body: { name }, env });
+      assert.equal(res.status, 400);
+    }
+    assert.equal(env.kv.keysWithPrefix('fam:').length, 0);
   });
 
   test('empty name is rejected with 400', async () => {
@@ -199,7 +215,7 @@ describe('GET /api/f/:fid', () => {
     const res = await call(famIndex.onRequestGet, { url: `/api/f/${fid}`, params: { fid }, env });
     assert.equal(res.status, 200);
     assert.equal(res.json.id, fid);
-    assert.equal(res.json.name, 'משפחת לוי');
+    assert.equal(res.json.name, 'לוי');
   });
 });
 
@@ -513,6 +529,12 @@ describe('rename family', () => {
     assert.equal(ok.status, 200);
     const got = (await call(famIndex.onRequestGet, { method: 'GET', url: `/api/f/${created.id}`, params, env })).json;
     assert.equal(got.name, 'כהן-זרדי');
+    const prefixed = await call(famIndex.onRequestPatch, { method: 'PATCH', url: '/x', body: { name: 'משפחת כהן' }, params, env });
+    assert.equal(prefixed.status, 200);
+    assert.equal(prefixed.json.name, 'כהן');
+    const got2 = (await call(famIndex.onRequestGet, { method: 'GET', url: `/api/f/${created.id}`, params, env })).json;
+    assert.equal(got2.name, 'כהן');
+    assert.equal((await call(famIndex.onRequestPatch, { method: 'PATCH', url: '/x', body: { name: 'משפחת' }, params, env })).status, 400);
     assert.equal((await call(famIndex.onRequestPatch, { method: 'PATCH', url: '/x', body: { name: ' ' }, params, env })).status, 400);
     assert.equal((await call(famIndex.onRequestPatch, { method: 'PATCH', url: '/x', body: { name: 'א'.repeat(61) }, params, env })).status, 400);
   });

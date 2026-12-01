@@ -73,6 +73,39 @@ test.describe('landing', () => {
     await expect(page.getByTestId('welcome-banner')).toBeVisible();
   });
 
+  test('typing a name with the "משפחת" prefix is normalized in the title', async ({ page }) => {
+    await page.goto('/');
+    await page.getByTestId('family-name-input').fill('משפחת בדיקה');
+    await page.getByTestId('create-family').click();
+    await expect(page).toHaveURL(/\/f\/[A-Za-z0-9]{12}$/);
+    const title = page.getByTestId('family-title');
+    await expect(title).toContainText('של משפחת בדיקה');
+    await expect(title).not.toContainText('משפחת משפחת');
+  });
+
+  test('title shows "ספר המתכונים של משפחת <surname>"', async ({ page }) => {
+    await seedStorage(page, [['last_family', FID]]);
+    await mockFamily(page, FID, { name: 'כהן-זרדי' });
+    await page.goto(`/f/${FID}`);
+    await expect(page.getByTestId('family-title')).toContainText('ספר המתכונים של משפחת כהן-זרדי');
+  });
+
+  test('a stored name already starting with "משפחת" is not doubled', async ({ page }) => {
+    await mockFamily(page, FID, { name: 'משפחת לוי' });
+    await page.goto(`/f/${FID}`);
+    const title = page.getByTestId('family-title');
+    await expect(title).toContainText('של משפחת לוי');
+    await expect(title).not.toContainText('משפחת משפחת');
+  });
+
+  test('the legacy default name "המשפחה" is not prefixed', async ({ page }) => {
+    await mockFamily(page, FID, { name: 'המשפחה' });
+    await page.goto(`/f/${FID}`);
+    const title = page.getByTestId('family-title');
+    await expect(title).toContainText('ספר המתכונים של המשפחה');
+    await expect(title).not.toContainText('משפחת');
+  });
+
   test('last_family redirects / to /f/<that id>', async ({ page }) => {
     await seedStorage(page, [['last_family', FID]]);
     await mockFamily(page);

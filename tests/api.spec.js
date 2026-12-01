@@ -37,7 +37,7 @@ test.describe('families API', () => {
   test('GET /api/f/:fid returns the family name', async ({ request }) => {
     const res = await request.get(`/api/f/${FID}`);
     expect(res.status()).toBe(200);
-    expect((await res.json()).name).toBe('משפחת API');
+    expect((await res.json()).name).toBe('API');
   });
 
   test('unknown family returns 404', async ({ request }) => {

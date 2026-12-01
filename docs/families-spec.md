@@ -72,7 +72,7 @@ If `bk:<fid>:<today UTC>` is missing, write a snapshot of the current non-delete
   - A bad fid shows `#notFound` (data-testid `not-found`) with a link to `/`.
   - Otherwise `const FAMILY = fid`, `API = '/api/f/'+fid`, and `localStorage.last_family = fid`.
   - GET `/api/f/<fid>` for the name (cached in `family_name:<fid>`). A 404 shows `#notFound`, removes `last_family`, and removes the `recipes:<fid>` and `deleted:<fid>` caches.
-  - Header title: `📖 ספר המתכונים של <name>`, with the element data-testid `family-title`.
+  - Header title: `📖 ספר המתכונים של משפחת <name>` (stored `name` is the surname only; server strips a leading `משפחת`; client `familyLabel(name)` adds it, never doubling, and leaves the legacy default `המשפחה` as is), with the element data-testid `family-title`.
 
 ### Storage (per family)
 `recipes:<fid>`, `deleted:<fid>` (pending deletes to send), `family_name:<fid>`, `last_family`. `family_code` stays global. syncRecipes works as today, using these keys and the `API` base (`API` GET/PUT, DELETE `API+'/recipes?id='`).
