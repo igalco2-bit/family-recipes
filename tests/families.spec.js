@@ -73,6 +73,17 @@ test.describe('landing', () => {
     await expect(page.getByTestId('welcome-banner')).toBeVisible();
   });
 
+  test('a new book comes with the gift recipe in קינוחים', async ({ page }) => {
+    await page.goto('/');
+    await page.getByTestId('family-name-input').fill('מתנה');
+    await page.getByTestId('create-family').click();
+    await expect(page).toHaveURL(/\/f\/[A-Za-z0-9]{12}$/);
+    await expect(page.getByTestId('welcome-banner')).toContainText('מתכון מתנה');
+    await expect(page.locator('#catNav button', { hasText: 'קינוחים (1)' })).toBeVisible();
+    await page.locator('#searchInput').fill('תפוזים');
+    await expect(cardFor(page, 'עוגת תפוזים אוורירית')).toBeVisible();
+  });
+
   test('typing a name with the "משפחת" prefix is normalized in the title', async ({ page }) => {
     await page.goto('/');
     await page.getByTestId('family-name-input').fill('משפחת בדיקה');

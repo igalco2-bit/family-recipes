@@ -92,6 +92,8 @@ const NO_FAMILY = 'AAAAAAAAAAAA';
 async function makeFamily(env, name = 'משפחת בדיקה') {
   const res = await call(families.onRequestPost, { method: 'POST', url: '/api/families', body: { name }, env });
   assert.equal(res.status, 201);
+  // tests assume an empty book: drop the gift recipe (covered by its own tests)
+  await env.kv.delete(`r:${res.json.id}:gift-orange-cake`);
   return res.json.id;
 }
 
@@ -149,6 +151,20 @@ describe('POST /api/families', () => {
     assert.match(res.json.id, /^[A-Za-z0-9]{12}$/);
     assert.equal(res.json.name, 'כהן');
     assert.ok(env.kv.has(`fam:${res.json.id}`));
+  });
+
+  test('a new book gets exactly one gift recipe in קינוחים', async () => {
+    const env = makeEnv();
+    const res = await call(families.onRequestPost, { method: 'POST', url: '/api/families', body: { name: 'כהן' }, env });
+    assert.equal(res.status, 201);
+    assert.deepEqual(Object.keys(res.json).sort(), ['id', 'name']);
+    const gift = env.kv.json(`r:${res.json.id}:gift-orange-cake`);
+    assert.equal(gift.category, 'קינוחים');
+    assert.equal(gift.name, 'עוגת תפוזים אוורירית');
+    assert.ok(gift.ingredients.length > 0 && gift.instructions.length > 0);
+    const get = await getRecipes(env, res.json.id);
+    assert.equal(get.json.length, 1);
+    assert.equal(get.json[0].id, 'gift-orange-cake');
   });
 
   test('leading "משפחת" is stripped from the stored name', async () => {
@@ -667,6 +683,7 @@ describe('legacy claim', () => {
     assert.equal(get.json.length, 5);
 
     for (const id of LEGACY_IDS) assert.ok(env.kv.has(id), `legacy key ${id} must remain`);
+    assert.ok(!env.kv.has(`r:${fid}:gift-orange-cake`), 'legacy claim must not add the gift');
   });
 
   test('a second claim with correct pairs returns the same id and creates no new family', async () => {

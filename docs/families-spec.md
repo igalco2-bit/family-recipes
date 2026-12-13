@@ -22,7 +22,7 @@ The optional global `env.FAMILY_CODE` check (header `x-family-code`) stays on ev
 
 | Method & path | Behaviour |
 |---|---|
-| `POST /api/families` body `{name}` | `name` trimmed, 1–60 chars, else 400. Creates `fam:<newId>`. Returns **201** `{id, name}`. |
+| `POST /api/families` body `{name}` | `name` trimmed, 1–60 chars, else 400. Creates `fam:<newId>` and the gift recipe `r:<newId>:gift-orange-cake` (see "Gift recipe"). Returns **201** `{id, name}`. |
 | `GET /api/f/:fid` | 400 on a bad fid. 404 if `fam:<fid>` is missing. Otherwise `{id, name, createdAt}`. |
 | `GET /api/f/:fid/recipes` | 404 if no family. Returns an array of recipes **without** `deletedAt`. |
 | `PUT /api/f/:fid/recipes` body = recipe | Validation as today (400). Runs `ensureDailyBackup`, then writes `r:<fid>:<id>`. The cleaned FIELDS only, so `deletedAt` is cleared by the write. → `{ok:true}` |
@@ -107,3 +107,7 @@ A footer button `💾 גיבויים` (data-testid `open-backups`) opens a modal
 
 ### Version
 `גרסה 13.0 – ספר פרטי לכל משפחה, סל מחזור וגיבויים`
+
+## Gift recipe
+
+Every NEW book (`POST /api/families`) also gets one example recipe, `gift-orange-cake` (עוגת תפוזים אוורירית, category `קינוחים`), built by `giftRecipe()` in `functions/_gift.js`. Families claimed via `legacy-claim` do not get it. The welcome banner mentions it; the user may edit or delete it like any recipe.
