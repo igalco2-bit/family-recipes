@@ -30,6 +30,7 @@ The optional global `env.FAMILY_CODE` check (header `x-family-code`) stays on ev
 | `GET /api/f/:fid/trash` | Recipes with `deletedAt` within 30 days, newest deletedAt first. Older ones are hard-deleted lazily here. |
 | `POST /api/f/:fid/restore` body `{id}` | 404 if missing or not deleted. Otherwise `ensureDailyBackup` and remove `deletedAt`. → `{ok:true}` |
 | `GET /api/f/:fid/backups` | `[{date, count, createdAt}]`, newest first. |
+| `POST /api/f/:fid/backups` | Manual backup: writes/overwrites today's snapshot `bk:<fid>:<YYYY-MM-DD UTC>` with the current non-deleted recipes, prunes to the newest 14. → `{date, count, createdAt}` |
 | `GET /api/f/:fid/backups/:date` | The full snapshot, or 404. `date` must match `^\d{4}-\d{2}-\d{2}$`. |
 | `POST /api/f/:fid/backups/restore` body `{date}` | `ensureDailyBackup` first. Every recipe in the snapshot is written (deletedAt cleared). Current recipes that are not in the snapshot are **soft-deleted**, so they can be recovered from the trash. → `{restored, removed}` |
 | `POST /api/legacy-claim` body `{name?, recipes:[{id, createdAt}]}` | Explained below. → `{id}`, or 404 / 410. |
@@ -97,10 +98,12 @@ A footer link/button `🗑️ סל מחזור` (data-testid `open-trash`) opens 
 
 ### Backups
 A footer button `💾 גיבויים` (data-testid `open-backups`) opens a modal (data-testid `backups-modal`) that lists GET `/backups`:
-- each row (data-testid `backup-item`) shows the date (dd/mm/yyyy) and the count;
+- a button `💾 שמור גיבוי עכשיו` (data-testid `backup-now`) at the top POSTs `/backups`, toasts `הגיבוי נשמר (N מתכונים)` and reloads the list;
+- each row (data-testid `backup-item`) shows the date (dd/mm/yyyy), the local time HH:MM from `createdAt` (e.g. `04/12/2026 · 10:58`) and the count;
 - `הורדה` (data-testid `backup-download`) fetches `/backups/<date>` and downloads `recipes-<date>.json` via a Blob URL;
 - `שחזור` (data-testid `backup-restore`) asks to confirm in an in-modal confirm step (data-testid `backup-restore-confirm`). It then POSTs `/backups/restore`, toasts `שוחזר`, and syncs (clear the local cache first, so the server state wins).
-- A note says `גיבוי נשמר אוטומטית פעם ביום (14 הגיבויים האחרונים)`.
+- A note says `גיבוי נשמר אוטומטית פעם ביום – בפעם הראשונה שהספר נפתח או משתנה באותו יום. נשמרים 14 הגיבויים האחרונים.`
+- Server: `ensureDailyBackup` runs on the first GET of recipes each UTC day (via `ctx.waitUntil` when available; errors are ignored) and before every mutation, so the day's snapshot normally holds the state when the book was first opened. Snapshot writing lives in `writeBackup` (`_lib.js`), also used by the manual POST.
 
 ### Version
 `גרסה 13.0 – ספר פרטי לכל משפחה, סל מחזור וגיבויים`

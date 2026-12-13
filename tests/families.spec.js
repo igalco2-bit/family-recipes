@@ -245,6 +245,24 @@ test.describe('family page', () => {
     expect((await restoreRequest).postDataJSON()).toEqual({ date: '2026-12-01' });
   });
 
+  test('backup item shows the time and backup-now sends POST /backups with a toast', async ({ page }) => {
+    await seedStorage(page, [['last_family', FID]]);
+    await mockFamily(page, FID, { backups: [{ date: '2026-12-04', count: 42, createdAt: '2026-12-04T10:58:00.000Z' }] });
+    await page.route(`**/api/f/${FID}/backups`, (route) => {
+      if (route.request().method() === 'POST') return route.fulfill({ json: { date: '2026-12-04', count: 44, createdAt: '2026-12-04T11:00:00.000Z' } });
+      return route.fulfill({ json: [{ date: '2026-12-04', count: 42, createdAt: '2026-12-04T10:58:00.000Z' }] });
+    });
+    await page.goto(`/f/${FID}`);
+
+    await page.getByTestId('open-backups').click();
+    await expect(page.getByTestId('backup-item').first()).toContainText(/04\/12\/2026 · \d{2}:\d{2}/);
+
+    const post = page.waitForRequest((req) => req.url().endsWith('/backups') && req.method() === 'POST');
+    await page.getByTestId('backup-now').click();
+    await post;
+    await expect(page.getByText('הגיבוי נשמר (44 מתכונים)')).toBeVisible();
+  });
+
   test('share copies the family link when navigator.share is unavailable', async ({ page }) => {
     await page.addInitScript(() => {
       Object.defineProperty(navigator, 'share', { value: undefined, configurable: true });

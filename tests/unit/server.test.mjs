@@ -67,14 +67,14 @@ function makeEnv() {
 
 // ---------- request helper ----------
 
-async function call(handler, { method = 'GET', url = '/', body, params = {}, env }) {
+async function call(handler, { method = 'GET', url = '/', body, params = {}, env, extra = {} }) {
   const init = { method, headers: {} };
   if (body !== undefined) {
     init.body = JSON.stringify(body);
     init.headers['content-type'] = 'application/json';
   }
   const request = new Request('http://x' + url, init);
-  const res = await handler({ request, env, params });
+  const res = await handler({ request, env, params, ...extra });
   const text = await res.text();
   let json;
   try {
@@ -411,6 +411,77 @@ describe('daily backups', () => {
     assert.equal(keys.includes(`bk:${fid}:2020-01-02`), false);
     assert.ok(keys.includes(`bk:${fid}:2020-01-03`));
     assert.ok(keys.includes(`bk:${fid}:2020-01-15`));
+  });
+
+  test('first GET of the day snapshots the current recipes; second GET does not write again', async () => {
+    const env = makeEnv();
+    const fid = await makeFamily(env);
+    env.kv.seed(`r:${fid}:a`, recipe('a'));
+    env.kv.seed(`r:${fid}:b`, recipe('b'));
+    const pending = [];
+    const extra = { waitUntil: (p) => pending.push(p) };
+    const url = `/api/f/${fid}/recipes`;
+
+    const res = await call(recipesRoute.onRequest, { url, params: { fid }, env, extra });
+    await Promise.all(pending);
+    assert.equal(res.status, 200);
+    const bk = env.kv.json(`bk:${fid}:${today()}`);
+    assert.deepEqual(bk.recipes.map((r) => r.id).sort(), ['a', 'b']);
+
+    const puts = env.kv.putCount;
+    pending.length = 0;
+    await call(recipesRoute.onRequest, { url, params: { fid }, env, extra });
+    await Promise.all(pending);
+    assert.equal(env.kv.putCount, puts);
+  });
+
+  test('a backup failure does not fail GET recipes', async () => {
+    const env = makeEnv();
+    const fid = await makeFamily(env);
+    env.kv.seed(`r:${fid}:a`, recipe('a'));
+    const origPut = env.kv.put.bind(env.kv);
+    env.kv.put = async (k, v) => {
+      if (k.startsWith('bk:')) throw new Error('boom');
+      return origPut(k, v);
+    };
+    const url = `/api/f/${fid}/recipes`;
+    const pending = [];
+    const r1 = await call(recipesRoute.onRequest, { url, params: { fid }, env, extra: { waitUntil: (p) => pending.push(p) } });
+    await Promise.all(pending);
+    assert.equal(r1.status, 200);
+    assert.equal(r1.json.length, 1);
+    const r2 = await call(recipesRoute.onRequest, { url, params: { fid }, env });
+    assert.equal(r2.status, 200);
+  });
+
+  test('POST backups overwrites today snapshot with the current state', async () => {
+    const env = makeEnv();
+    const fid = await makeFamily(env);
+    env.kv.seed(`r:${fid}:a`, recipe('a'));
+    env.kv.seed(`r:${fid}:b`, recipe('b'));
+    await lib.ensureDailyBackup(env, fid);
+    assert.equal(env.kv.json(`bk:${fid}:${today()}`).recipes.length, 2);
+    env.kv.seed(`r:${fid}:c`, recipe('c'));
+
+    const res = await call(backupsIndex.onRequestPost, { method: 'POST', url: `/api/f/${fid}/backups`, params: { fid }, env });
+    assert.equal(res.status, 200);
+    assert.equal(res.json.count, 3);
+    assert.equal(res.json.date, today());
+    assert.ok(res.json.createdAt);
+    assert.equal(env.kv.json(`bk:${fid}:${today()}`).recipes.length, 3);
+  });
+
+  test('POST backups still prunes to 14', async () => {
+    const env = makeEnv();
+    const fid = await makeFamily(env);
+    for (let i = 1; i <= 15; i++) {
+      const date = `2020-01-${String(i).padStart(2, '0')}`;
+      env.kv.seed(`bk:${fid}:${date}`, { date, createdAt: `${date}T00:00:00.000Z`, recipes: [] });
+    }
+    await call(backupsIndex.onRequestPost, { method: 'POST', url: `/api/f/${fid}/backups`, params: { fid }, env });
+    const keys = env.kv.keysWithPrefix(`bk:${fid}:`);
+    assert.equal(keys.length, 14);
+    assert.ok(keys.includes(`bk:${fid}:${today()}`));
   });
 
   test('ensureDailyBackup(env, fid, now) writes the snapshot for the given UTC date', async () => {

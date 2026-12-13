@@ -67,15 +67,21 @@ export function cleanRecipe(r) {
 }
 
 // One snapshot per family per UTC day; keep only the 14 newest.
-export async function ensureDailyBackup(env, fid, now = new Date()) {
+export async function writeBackup(env, fid, now = new Date()) {
   const kv = env.RECIPES;
   const date = now.toISOString().slice(0, 10);
-  const key = `bk:${fid}:${date}`;
-  if (await kv.get(key)) return;
+  const createdAt = now.toISOString();
   const recipes = await familyRecipes(env, fid);
-  await kv.put(key, JSON.stringify({ date, createdAt: now.toISOString(), recipes }));
+  await kv.put(`bk:${fid}:${date}`, JSON.stringify({ date, createdAt, recipes }));
   const keys = (await listAll(kv, `bk:${fid}:`)).sort().reverse();
   await Promise.all(keys.slice(KEEP_BACKUPS).map(k => kv.delete(k)));
+  return { date, count: recipes.length, createdAt };
+}
+
+export async function ensureDailyBackup(env, fid, now = new Date()) {
+  const date = now.toISOString().slice(0, 10);
+  if (await env.RECIPES.get(`bk:${fid}:${date}`)) return;
+  await writeBackup(env, fid, now);
 }
 
 // Wraps a /api/f/:fid handler: code check, storage, fid + family validation, error handling.

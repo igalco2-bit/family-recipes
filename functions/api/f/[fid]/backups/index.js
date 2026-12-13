@@ -1,4 +1,6 @@
-import { json, listAll, familyRoute } from '../../../../_lib.js';
+import { json, listAll, familyRoute, writeBackup } from '../../../../_lib.js';
+
+export const onRequestPost = familyRoute(async ({ env }, { fid }) => json(await writeBackup(env, fid)));
 
 export const onRequestGet = familyRoute(async (_ctx, { kv, fid }) => {
   const prefix = `bk:${fid}:`;

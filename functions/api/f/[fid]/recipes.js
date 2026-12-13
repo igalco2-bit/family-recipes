@@ -1,9 +1,15 @@
 // GET / PUT / DELETE ?id= on a family's recipes (DELETE is a soft delete).
 import { json, ID_RE, readBody, cleanRecipe, familyRecipes, ensureDailyBackup, familyRoute } from '../../../_lib.js';
 
-export const onRequest = familyRoute(async ({ request, env }, { kv, fid }) => {
+export const onRequest = familyRoute(async (ctx, { kv, fid }) => {
+  const { request, env } = ctx;
   const m = request.method;
-  if (m === 'GET') return json(await familyRecipes(env, fid));
+  if (m === 'GET') {
+    const recipes = await familyRecipes(env, fid);
+    const bk = ensureDailyBackup(env, fid).catch(() => {});
+    if (typeof ctx.waitUntil === 'function') ctx.waitUntil(bk); else await bk;
+    return json(recipes);
+  }
 
   if (m === 'PUT') {
     const clean = cleanRecipe(await readBody(request));

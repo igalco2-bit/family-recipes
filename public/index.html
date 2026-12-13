@@ -306,7 +306,8 @@
         <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full p-6 my-8 relative max-h-[90vh] overflow-y-auto border border-stone-100">
             <button type="button" onclick="closeBackups()" class="absolute top-4 left-4 text-stone-400 hover:text-stone-700 text-2xl font-bold" aria-label="סגור">✕</button>
             <h2 class="text-2xl font-bold text-amber-800 mb-1 font-heading">💾 גיבויים</h2>
-            <p class="text-xs text-stone-500 mb-4">גיבוי נשמר אוטומטית פעם ביום (14 הגיבויים האחרונים)</p>
+            <p class="text-xs text-stone-500 mb-3">גיבוי נשמר אוטומטית פעם ביום – בפעם הראשונה שהספר נפתח או משתנה באותו יום. נשמרים 14 הגיבויים האחרונים.</p>
+            <button type="button" data-testid="backup-now" onclick="backupNow(this)" class="mb-4 bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold px-4 py-2 rounded-xl transition">💾 שמור גיבוי עכשיו</button>
             <div id="backupsList" class="space-y-2"></div>
         </div>
     </div>
@@ -892,6 +893,19 @@
 
         // ---------- גיבויים ----------
         const fmtBackupDate = d => d.split('-').reverse().join('/');
+        const fmtBackupTime = iso => {
+            const t = new Date(iso);
+            return isNaN(t) ? '' : ' · ' + String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0');
+        };
+        async function backupNow(btn) {
+            btn.disabled = true;
+            try {
+                const r = await (await api('POST', '/backups')).json();
+                showToast(`הגיבוי נשמר (${r.count} מתכונים)`);
+                await openBackups();
+            } catch (e) { showToast('שמירת הגיבוי נכשלה'); }
+            btn.disabled = false;
+        }
         async function openBackups() {
             showModal('backupsModal');
             const list = document.getElementById('backupsList');
@@ -902,7 +916,7 @@
                 list.innerHTML = items.map(b => `
                     <div data-testid="backup-item" data-date="${escapeHtml(b.date)}" class="border border-stone-200 rounded-xl px-4 py-3">
                         <div class="flex items-center justify-between gap-3 flex-wrap">
-                            <div><span class="font-semibold text-stone-800">${escapeHtml(fmtBackupDate(b.date))}</span> <span class="text-xs text-stone-500">${escapeHtml(b.count)} מתכונים</span></div>
+                            <div><span class="font-semibold text-stone-800">${escapeHtml(fmtBackupDate(b.date) + fmtBackupTime(b.createdAt))}</span> <span class="text-xs text-stone-500">${escapeHtml(b.count)} מתכונים</span></div>
                             <div class="flex gap-2">
                                 <button type="button" data-testid="backup-download" data-act="dl" class="border border-amber-700 text-amber-800 text-sm font-semibold px-3 py-1.5 rounded-lg hover:bg-amber-50 transition">הורדה</button>
                                 <button type="button" data-testid="backup-restore" data-act="rs" class="bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold px-3 py-1.5 rounded-lg transition">שחזור</button>
