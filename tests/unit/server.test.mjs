@@ -800,6 +800,39 @@ describe('scan', () => {
     assert.equal(res.json.error, 'scan not configured');
   });
 
+  test('calls the Messages API and maps its answers', async () => {
+    const env = { ...makeEnv(), ANTHROPIC_API_KEY: 'test-key' };
+    const fid = await makeFamily(env);
+    const realFetch = globalThis.fetch;
+    let sent;
+    const reply = (status, body) => async (url, init) => { sent = { url, init }; return new Response(JSON.stringify(body), { status }); };
+    try {
+      globalThis.fetch = reply(200, { stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify({ recipes: [{ name: 'צורוס', category: 'קינוחים', ingredients: 'קמח', instructions: '1. מטגנים', notes: '' }] }) }] });
+      const res = await scan(env, fid, { method: 'POST', body: okBody });
+      assert.equal(res.status, 200);
+      assert.equal(res.json.recipes[0].name, 'צורוס');
+      assert.equal(sent.url, 'https://api.anthropic.com/v1/messages');
+      assert.equal(sent.init.headers['x-api-key'], 'test-key');
+      const req = JSON.parse(sent.init.body);
+      assert.equal(req.model, 'claude-opus-5-5');
+      assert.equal(req.output_config.format.type, 'json_schema');
+      assert.equal(req.messages[0].content[0].source.data, 'AAAA');
+
+      globalThis.fetch = reply(401, {});
+      assert.equal((await scan(env, fid, { method: 'POST', body: okBody })).status, 503);
+      globalThis.fetch = reply(429, {});
+      assert.equal((await scan(env, fid, { method: 'POST', body: okBody })).status, 429);
+      globalThis.fetch = reply(500, {});
+      assert.equal((await scan(env, fid, { method: 'POST', body: okBody })).status, 502);
+      globalThis.fetch = reply(200, { stop_reason: 'refusal', content: [] });
+      assert.equal((await scan(env, fid, { method: 'POST', body: okBody })).status, 422);
+      globalThis.fetch = reply(200, { stop_reason: 'end_turn', content: [{ type: 'text', text: 'not json' }] });
+      assert.equal((await scan(env, fid, { method: 'POST', body: okBody })).status, 502);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  });
+
   test('sanitizeScan normalizes recipes', () => {
     const out = scanRoute.sanitizeScan({ recipes: [
       { name: ' א ', category: 'לא קיים', ingredients: 5, instructions: ' x ', notes: null },

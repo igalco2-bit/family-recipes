@@ -1,5 +1,5 @@
 // POST { image: <base64>, mediaType } -> { recipes: [...] } : reads recipe(s) from a photo with Claude vision.
-import Anthropic from '@anthropic-ai/sdk';
+// Plain fetch to the Messages API: Cloudflare Pages runs no npm install for this project, so no SDK package.
 import { json, readBody, familyRoute } from '../../../_lib.js';
 
 export const CATEGORIES = ['עיקריות', 'תוספות', 'סלטים', 'מרקים', 'מאפים', 'קינוחים', 'אחר'];
@@ -64,9 +64,10 @@ export const onRequest = familyRoute(async ({ request, env }) => {
   }
   if (!env.ANTHROPIC_API_KEY) return json({ error: 'scan not configured' }, 503);
 
-  try {
-    const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
-    const response = await client.messages.create({
+  const res = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: { 'x-api-key': env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+    body: JSON.stringify({
       model: 'claude-opus-5-5',
       max_tokens: 16000,
       output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA } },
@@ -74,16 +75,15 @@ export const onRequest = familyRoute(async ({ request, env }) => {
         { type: 'image', source: { type: 'base64', media_type: mediaType, data: image } },
         { type: 'text', text: PROMPT },
       ] }],
-    });
-    if (response.stop_reason === 'refusal') return json({ error: 'refused' }, 422);
-    const block = (response.content || []).find(b => b.type === 'text');
-    let parsed;
-    try { parsed = JSON.parse(block ? block.text : ''); } catch { return json({ error: 'bad model output' }, 502); }
-    return json({ recipes: sanitizeScan(parsed) });
-  } catch (e) {
-    if (e instanceof Anthropic.AuthenticationError) return json({ error: 'scan not configured' }, 503);
-    if (e instanceof Anthropic.RateLimitError) return json({ error: 'rate limited' }, 429);
-    if (e instanceof Anthropic.APIError) return json({ error: 'scan failed' }, 502);
-    throw e;
-  }
+    }),
+  });
+  if (res.status === 401 || res.status === 403) return json({ error: 'scan not configured' }, 503);
+  if (res.status === 429) return json({ error: 'rate limited' }, 429);
+  if (!res.ok) return json({ error: 'scan failed' }, 502);
+  const response = await res.json();
+  if (response.stop_reason === 'refusal') return json({ error: 'refused' }, 422);
+  const block = (response.content || []).find(b => b.type === 'text');
+  let parsed;
+  try { parsed = JSON.parse(block ? block.text : ''); } catch { return json({ error: 'bad model output' }, 502); }
+  return json({ recipes: sanitizeScan(parsed) });
 });

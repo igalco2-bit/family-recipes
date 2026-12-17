@@ -10,7 +10,6 @@
     "check:live": "node scripts/check-live.mjs"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^1.22.0",
     "@netlify/blobs": "^8.1.0"
   },
   "devDependencies": {
