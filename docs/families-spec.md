@@ -14,6 +14,7 @@ Hosting: Cloudflare Pages + Pages Functions + KV (binding `RECIPES`). Static fil
 | `fam:<fid>` | `{ id, name, createdAt }` |
 | `r:<fid>:<rid>` | the recipe (FIELDS as today + `id`, plus optional `deletedAt` ISO for soft delete) |
 | `bk:<fid>:<YYYY-MM-DD>` | `{ date, createdAt, recipes: [...] }` (non-deleted recipes only, UTC date) |
+| `ph:<fid>:<pid>` | a recipe photo (JPEG bytes, metadata `{type, createdAt}`), saved by `/scan` when it finds a recipe |
 | `cfg:legacy` | `{ familyId, migratedAt }`, set once by the legacy migration |
 | `<rid>` (no colon) | **legacy** recipes from before v13. Read only by legacy-claim and never written. |
 
@@ -36,6 +37,8 @@ The optional global `env.FAMILY_CODE` check (header `x-family-code`) stays on ev
 | `POST /api/legacy-claim` body `{name?, recipes:[{id, createdAt}]}` | Explained below. → `{id}`, or 404 / 410. |
 | `/api/recipes` (any method) | **410** `{error:'moved'}`, the old endpoint. |
 | `GET /api/fetch-recipe` | Unchanged. |
+| `POST /api/f/:fid/scan` body `{image, mediaType}` | Reads recipe(s) from a photo with Claude (needs `ANTHROPIC_API_KEY`, else 503). When it finds a recipe it also saves the photo → `{recipes, photoUrl}`; the page puts `photoUrl` in the recipe's source link (`videoUrl`). |
+| `GET /api/f/:fid/photo/:pid` | The saved photo, or 404. **No `x-family-code` check**: it is opened as a plain link; the family id + random 12-char photo id are the secret. |
 
 Every `/api/f/:fid/...` route returns 404 `{error:'family not found'}` when `fam:<fid>` is missing. A random fid can never create data.
 

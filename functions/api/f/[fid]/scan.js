@@ -1,6 +1,6 @@
 // POST { image: <base64>, mediaType } -> { recipes: [...] } : reads recipe(s) from a photo with Claude vision.
 // Plain fetch to the Messages API: Cloudflare Pages runs no npm install for this project, so no SDK package.
-import { json, readBody, familyRoute } from '../../../_lib.js';
+import { json, readBody, familyRoute, newFamilyId } from '../../../_lib.js';
 
 export const CATEGORIES = ['עיקריות', 'תוספות', 'סלטים', 'מרקים', 'מאפים', 'קינוחים', 'אחר'];
 const MEDIA_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
@@ -55,7 +55,15 @@ export function sanitizeScan(obj) {
   return out;
 }
 
-export const onRequest = familyRoute(async ({ request, env }) => {
+// Keep the photo so the recipe can link to it as its source. -> "/api/f/<fid>/photo/<pid>"
+export async function savePhoto(kv, fid, image, mediaType, now = new Date()) {
+  const pid = newFamilyId();
+  const bytes = Uint8Array.from(atob(image), c => c.charCodeAt(0));
+  await kv.put(`ph:${fid}:${pid}`, bytes, { metadata: { type: mediaType, createdAt: now.toISOString() } });
+  return `/api/f/${fid}/photo/${pid}`;
+}
+
+export const onRequest = familyRoute(async ({ request, env }, { kv, fid }) => {
   if (request.method !== 'POST') return json({ error: 'method not allowed' }, 405);
   const body = await readBody(request);
   const { image, mediaType } = body || {};
@@ -85,5 +93,8 @@ export const onRequest = familyRoute(async ({ request, env }) => {
   const block = (response.content || []).find(b => b.type === 'text');
   let parsed;
   try { parsed = JSON.parse(block ? block.text : ''); } catch { return json({ error: 'bad model output' }, 502); }
-  return json({ recipes: sanitizeScan(parsed) });
+  const recipes = sanitizeScan(parsed);
+  let photoUrl = '';
+  if (recipes.length) { try { photoUrl = await savePhoto(kv, fid, image, mediaType); } catch { photoUrl = ''; } }
+  return json({ recipes, photoUrl });
 });

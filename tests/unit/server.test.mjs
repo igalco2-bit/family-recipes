@@ -15,6 +15,7 @@ const backupsRestore = await import(new URL('../../functions/api/f/[fid]/backups
 const legacyClaim = await import(new URL('../../functions/api/legacy-claim.js', import.meta.url));
 const oldRecipes = await import(new URL('../../functions/api/recipes.js', import.meta.url));
 const scanRoute = await import(new URL('../../functions/api/f/[fid]/scan.js', import.meta.url));
+const photoRoute = await import(new URL('../../functions/api/f/[fid]/photo/[pid].js', import.meta.url));
 const lib = await import(new URL('../../functions/_lib.js', import.meta.url));
 
 // ---------- fake KV ----------
@@ -23,6 +24,10 @@ class FakeKV {
   constructor() {
     this.map = new Map();
     this.putCount = 0;
+    this.meta = new Map();
+  }
+  async getWithMetadata(key, type) {
+    return { value: await this.get(key, type), metadata: this.meta.get(key) ?? null };
   }
   async get(key, type) {
     if (!this.map.has(key)) return null;
@@ -31,9 +36,10 @@ class FakeKV {
     if (t === 'json') return typeof v === 'string' ? JSON.parse(v) : structuredClone(v);
     return v;
   }
-  async put(key, value) {
+  async put(key, value, opts) {
     this.putCount++;
     this.map.set(key, value);
+    if (opts && opts.metadata) this.meta.set(key, opts.metadata);
   }
   async delete(key) {
     this.map.delete(key);
@@ -817,6 +823,23 @@ describe('scan', () => {
       assert.equal(req.model, 'claude-opus-5-5');
       assert.equal(req.output_config.format.type, 'json_schema');
       assert.equal(req.messages[0].content[0].source.data, 'AAAA');
+      // the photo is kept and served as the recipe's source link
+      const m = /^\/api\/f\/(\w+)\/photo\/(\w{12})$/.exec(res.json.photoUrl);
+      assert.ok(m, 'photoUrl ' + res.json.photoUrl);
+      assert.equal(m[1], fid);
+      const photo = await photoRoute.onRequestGet({ params: { fid, pid: m[2] }, env });
+      assert.equal(photo.status, 200);
+      assert.equal(photo.headers.get('content-type'), 'image/jpeg');
+      assert.deepEqual([...new Uint8Array(await photo.arrayBuffer())], [0, 0, 0]);
+      for (const params of [{ fid, pid: 'AAAAAAAAAAAA' }, { fid: 'ZZZZZZZZZZZZ', pid: m[2] }, { fid, pid: '../x' }]) {
+        assert.equal((await photoRoute.onRequestGet({ params, env })).status, 404);
+      }
+
+      const photosBefore = env.kv.keysWithPrefix('ph:').length;
+      globalThis.fetch = reply(200, { stop_reason: 'end_turn', content: [{ type: 'text', text: '{"recipes":[]}' }] });
+      const none = await scan(env, fid, { method: 'POST', body: okBody });
+      assert.equal(none.json.photoUrl, '');
+      assert.equal(env.kv.keysWithPrefix('ph:').length, photosBefore);
 
       globalThis.fetch = reply(401, {});
       assert.equal((await scan(env, fid, { method: 'POST', body: okBody })).status, 503);

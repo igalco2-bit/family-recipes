@@ -35,7 +35,7 @@ test('one recipe fills the form', async ({ page }) => {
   let posted;
   await setup(page, (route) => {
     posted = route.request().postDataJSON();
-    return route.fulfill({ json: { recipes: [R1] } });
+    return route.fulfill({ json: { recipes: [R1], photoUrl: '/api/f/' + FID + '/photo/AAAAAAAAAAAA' } });
   });
   await upload(page);
   await expect(page.locator('#name')).toHaveValue(R1.name);
@@ -46,6 +46,16 @@ test('one recipe fills the form', async ({ page }) => {
   await expect(page.locator('#extractStatus')).toContainText('המתכון חולץ מהתמונה');
   expect(posted.mediaType).toBe('image/jpeg');
   expect(posted.image).not.toContain('data:');
+  // the saved photo becomes the source link
+  await expect(page.locator('#videoUrl')).toHaveValue(/^http:\/\/localhost:\d+\/api\/f\/TestFamily01\/photo\/AAAAAAAAAAAA$/);
+});
+
+test('a source link the user already typed is kept', async ({ page }) => {
+  await setup(page, (route) => route.fulfill({ json: { recipes: [R1], photoUrl: '/api/f/' + FID + '/photo/AAAAAAAAAAAA' } }));
+  await page.locator('#videoUrl').fill('https://example.com/r');
+  await upload(page);
+  await expect(page.locator('#name')).toHaveValue(R1.name);
+  await expect(page.locator('#videoUrl')).toHaveValue('https://example.com/r');
 });
 
 test('two recipes offer a choice', async ({ page }) => {

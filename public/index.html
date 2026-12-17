@@ -1259,7 +1259,10 @@
             return canvas.toDataURL('image/jpeg', 0.85).replace(/^data:[^,]*,/, '');
         }
 
-        function fillFormFromScan(r) {
+        // הצילום נשמר בשרת ומקושר כ"קישור למקור" (רק אם השדה ריק)
+        function fillFormFromScan(r, photoUrl) {
+            const src = document.getElementById('videoUrl');
+            if (photoUrl && !src.value.trim()) src.value = new URL(photoUrl, location.origin).href;
             document.getElementById('name').value = r.name || '';
             document.getElementById('category').value = r.category || '';
             document.getElementById('ingredients').value = r.ingredients || '';
@@ -1284,14 +1287,14 @@
                 if (list.length === 0) {
                     setStatus('text-red-600', 'לא נמצא מתכון בתמונה. נסו צילום ישר וקרוב יותר.');
                 } else if (list.length === 1) {
-                    fillFormFromScan(list[0]);
+                    fillFormFromScan(list[0], data.photoUrl);
                     setStatus('text-green-700', okMsg);
                 } else {
                     statusDiv.className = 'text-xs mt-2 font-medium block text-amber-800';
                     statusDiv.innerHTML = '<div class="mb-2">נמצאו כמה מתכונים בתמונה – בחרו אחד:</div><div class="flex flex-col gap-2">' +
                         list.map((r, i) => `<button type="button" data-testid="scan-choice" data-i="${i}" class="bg-white border border-amber-400 text-amber-900 rounded-lg px-3 py-2 text-sm font-semibold text-right hover:bg-amber-100">${escapeHtml(r.name)}</button>`).join('') + '</div>';
                     statusDiv.querySelectorAll('[data-testid="scan-choice"]').forEach(b => b.addEventListener('click', () => {
-                        fillFormFromScan(list[+b.dataset.i]);
+                        fillFormFromScan(list[+b.dataset.i], data.photoUrl);
                         setStatus('text-green-700', okMsg);
                     }));
                 }
