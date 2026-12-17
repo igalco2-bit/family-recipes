@@ -14,6 +14,7 @@ const backupDate = await import(new URL('../../functions/api/f/[fid]/backups/[da
 const backupsRestore = await import(new URL('../../functions/api/f/[fid]/backups/restore.js', import.meta.url));
 const legacyClaim = await import(new URL('../../functions/api/legacy-claim.js', import.meta.url));
 const oldRecipes = await import(new URL('../../functions/api/recipes.js', import.meta.url));
+const scanRoute = await import(new URL('../../functions/api/f/[fid]/scan.js', import.meta.url));
 const lib = await import(new URL('../../functions/_lib.js', import.meta.url));
 
 // ---------- fake KV ----------
@@ -766,5 +767,50 @@ describe('_lib constants', () => {
 
   test('LEGACY_UNTIL is 2027-02-01T00:00:00Z', () => {
     assert.equal(new Date(lib.LEGACY_UNTIL).getTime(), Date.parse('2027-02-01T00:00:00Z'));
+  });
+});
+
+// ---------- scan ----------
+
+describe('scan', () => {
+  const okBody = { image: 'AAAA', mediaType: 'image/jpeg' };
+  const scan = (env, fid, opts) => call(scanRoute.onRequest, { url: `/api/f/${fid}/scan`, params: { fid }, env, ...opts });
+
+  test('GET is 405', async () => {
+    const env = makeEnv();
+    const fid = await makeFamily(env);
+    assert.equal((await scan(env, fid, {})).status, 405);
+  });
+
+  test('bad image or media type is 400', async () => {
+    const env = makeEnv();
+    const fid = await makeFamily(env);
+    for (const body of [{}, { image: '', mediaType: 'image/jpeg' }, { image: 'AAAA', mediaType: 'image/gif' }, { image: 5, mediaType: 'image/png' }, { image: 'A'.repeat(7_000_001), mediaType: 'image/png' }]) {
+      const res = await scan(env, fid, { method: 'POST', body });
+      assert.equal(res.status, 400);
+      assert.equal(res.json.error, 'bad image');
+    }
+  });
+
+  test('missing ANTHROPIC_API_KEY is 503', async () => {
+    const env = makeEnv();
+    const fid = await makeFamily(env);
+    const res = await scan(env, fid, { method: 'POST', body: okBody });
+    assert.equal(res.status, 503);
+    assert.equal(res.json.error, 'scan not configured');
+  });
+
+  test('sanitizeScan normalizes recipes', () => {
+    const out = scanRoute.sanitizeScan({ recipes: [
+      { name: ' א ', category: 'לא קיים', ingredients: 5, instructions: ' x ', notes: null },
+      { name: '  ', category: 'סלטים' },
+      null,
+      { name: 'ב', category: 'מרקים', ingredients: 'i', instructions: 'j', notes: 'k' },
+    ] });
+    assert.deepEqual(out, [
+      { name: 'א', category: 'אחר', ingredients: '', instructions: 'x', notes: '' },
+      { name: 'ב', category: 'מרקים', ingredients: 'i', instructions: 'j', notes: 'k' },
+    ]);
+    assert.deepEqual(scanRoute.sanitizeScan(null), []);
   });
 });

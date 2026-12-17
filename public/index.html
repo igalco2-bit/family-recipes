@@ -136,6 +136,12 @@
             <button type="button" data-testid="welcome-share" onclick="shareFamily()" class="bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold px-4 py-2 rounded-xl transition">🔗 שיתוף הקישור</button>
         </div>
 
+        <!-- הודעת חידוש: מוצגת עד סוף 24.12.2026 (שבוע), אפשר לסגור -->
+        <div id="newsBanner" data-testid="news-banner" class="hidden fam-only max-w-2xl mx-auto mb-4 bg-green-50 border border-green-300 rounded-2xl px-4 py-3 text-green-900 flex items-center gap-3">
+            <button type="button" data-testid="news-open" onclick="openAddModal()" class="flex-1 text-right font-semibold">✨ חדש, ניתן להוסיף מתכון מצילום דף 📷</button>
+            <button type="button" data-testid="news-close" onclick="closeNews()" class="text-green-700 text-xl" aria-label="סגור">✕</button>
+        </div>
+
         <!-- חיפוש והוספת מתכון: מתחת לכותרת, מחוץ לה -->
         <div class="fam-only max-w-2xl mx-auto mb-8 flex gap-3 items-center">
             <div class="relative flex-1">
@@ -159,7 +165,7 @@
         <button type="button" data-testid="open-trash" onclick="openTrash()" class="text-sm text-stone-600 hover:text-amber-700 border border-stone-300 bg-white rounded-xl px-4 py-2 transition">🗑️ סל מחזור</button>
         <button type="button" data-testid="open-backups" onclick="openBackups()" class="text-sm text-stone-600 hover:text-amber-700 border border-stone-300 bg-white rounded-xl px-4 py-2 transition">💾 גיבויים</button>
     </div>
-    <p class="no-print text-center text-xs text-stone-400 pb-6 px-4">גרסה 13.0 – ספר פרטי לכל משפחה, סל מחזור וגיבויים</p>
+    <p class="no-print text-center text-xs text-stone-400 pb-6 px-4">גרסה 13.1 – הוספת מתכון מצילום דף</p>
 
     <!-- מודאל הוספת / עריכת מתכון -->
     <div id="recipeModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 modal-backdrop overflow-y-auto">
@@ -168,10 +174,16 @@
             
             <h2 id="modalTitle" class="text-2xl font-bold text-amber-800 mb-6 font-heading">הוספת מתכון חדש</h2>
             
-            <!-- אזור חילוץ אוטומטי מקישור -->
-            <div class="bg-amber-50 border border-amber-200 rounded-xl p-4 mb-6">
-                <label class="block text-amber-900 font-semibold mb-1 text-sm">✨ חילוץ אוטומטי מקישור (Auto-Import)</label>
-                <p class="text-xs text-amber-700 mb-3">הדבק קישור מאתר מתכונים וננסה למלא עבורך את הפרטים אוטומטית</p>
+            <!-- שלוש דרכים להוסיף מתכון: צילום דף, חילוץ מקישור, או מילוי ידני בטופס -->
+            <div data-testid="add-ways" class="bg-amber-50 border border-amber-200 rounded-xl p-4 mb-3">
+                <label class="block text-amber-900 font-semibold mb-1 text-sm">📷 מצילום דף</label>
+                <p class="text-xs text-amber-700 mb-2">צלמו מתכון מעיתון, ספר או מחברת וננסה לחלץ אותו</p>
+                <button type="button" data-testid="scan-photo" id="scanBtn" onclick="document.getElementById('scanInput').click()"
+                        class="w-full bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white font-semibold px-4 py-3 rounded-lg shadow transition">📷 צילום מתכון</button>
+                <input type="file" accept="image/*" capture="environment" id="scanInput" data-testid="scan-input" class="hidden" onchange="onScanFile(this)">
+                <div class="flex items-center gap-3 my-4 text-xs text-amber-800 font-semibold"><span class="flex-1 border-t border-amber-200"></span>או<span class="flex-1 border-t border-amber-200"></span></div>
+                <label class="block text-amber-900 font-semibold mb-1 text-sm">🔗 מקישור לאתר</label>
+                <p class="text-xs text-amber-700 mb-2">הדביקו קישור מאתר מתכונים וננסה למלא את הפרטים אוטומטית</p>
                 <div class="flex flex-col sm:flex-row gap-2">
                     <input type="url" id="importUrl" placeholder="https://www.example.co.il/recipe/..." 
                            class="flex-1 px-3 py-2 text-sm border border-amber-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-amber-500 bg-white">
@@ -191,6 +203,7 @@
                     </div>
                 </div>
             </div>
+            <p data-testid="manual-hint" class="text-center text-sm text-stone-500 mb-5">✍️ או מלאו את המתכון ידנית בטופס שלמטה</p>
 
             <!-- טופס המתכון -->
             <form id="recipeForm" onsubmit="saveRecipe(event)" class="space-y-4">
@@ -445,6 +458,7 @@
                 try { sessionStorage.removeItem('just_created'); } catch (e) { }
                 document.getElementById('welcomeBanner').classList.remove('hidden');
             }
+            initNews();
             renderRecipes();
             try {
                 const fam = await (await api('GET')).json();
@@ -661,7 +675,7 @@
 
         // פתיחת מודאל הוספה
         function openAddModal() {
-            document.getElementById('modalTitle').innerText = 'הוספת מתכון חדש';
+            document.getElementById('modalTitle').innerText = 'הוספת מתכון חדש'; document.querySelectorAll('[data-testid=add-ways],[data-testid=manual-hint]').forEach(el => el.classList.toggle('hidden', false));
             document.getElementById('recipeForm').reset();
             document.getElementById('recipeId').value = '';
             resetCheckPanel();
@@ -676,7 +690,7 @@
             const r = recipes.find(item => item.id === id);
             if (!r) return;
 
-            document.getElementById('modalTitle').innerText = 'עריכת מתכון';
+            document.getElementById('modalTitle').innerText = 'עריכת מתכון'; document.querySelectorAll('[data-testid=add-ways],[data-testid=manual-hint]').forEach(el => el.classList.toggle('hidden', true));
             resetCheckPanel();
             document.getElementById('recipeId').value = r.id;
             document.getElementById('name').value = r.name || '';
@@ -1216,6 +1230,81 @@
                 ingredients: take(iIng, iIns < 0 ? lines.length : iIns + (splitAt > 0 ? 1 : 0)),
                 instructions: iIns < 0 ? [] : take(iIns, lines.length)
             };
+        }
+
+        // ---------- צילום מתכון ----------
+        // הודעת "חדש" על צילום מתכון: עד סוף 24.12.2026 שעון ישראל, או עד שסוגרים אותה
+        const NEWS_UNTIL = Date.parse('2026-12-24T22:00:00Z'), K_NEWS = 'news_scan_closed';
+        function initNews(now = Date.now()) {
+            if (now < NEWS_UNTIL && !lsGet(K_NEWS)) document.getElementById('newsBanner').classList.remove('hidden');
+        }
+        function closeNews() { lsSet(K_NEWS, '1'); document.getElementById('newsBanner').classList.add('hidden'); }
+
+        async function imageToJpegBase64(file, maxEdge = 2000) {
+            let src, w, h;
+            if (window.createImageBitmap) {
+                try { src = await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch (e) { src = null; }
+            }
+            if (!src) {
+                const url = URL.createObjectURL(file);
+                try {
+                    src = await new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = rej; im.src = url; });
+                } finally { URL.revokeObjectURL(url); }
+            }
+            w = src.naturalWidth || src.width; h = src.naturalHeight || src.height;
+            const k = Math.min(1, maxEdge / Math.max(w, h));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(w * k)); canvas.height = Math.max(1, Math.round(h * k));
+            canvas.getContext('2d').drawImage(src, 0, 0, canvas.width, canvas.height);
+            return canvas.toDataURL('image/jpeg', 0.85).replace(/^data:[^,]*,/, '');
+        }
+
+        function fillFormFromScan(r) {
+            document.getElementById('name').value = r.name || '';
+            document.getElementById('category').value = r.category || '';
+            document.getElementById('ingredients').value = r.ingredients || '';
+            document.getElementById('instructions').value = r.instructions || '';
+            document.getElementById('notes').value = r.notes || '';
+        }
+
+        async function onScanFile(input) {
+            const file = input.files && input.files[0];
+            if (!file) return;
+            const statusDiv = document.getElementById('extractStatus');
+            const btn = document.getElementById('scanBtn');
+            const setStatus = (cls, msg) => { statusDiv.className = 'text-xs mt-2 font-medium block ' + cls; statusDiv.textContent = msg; };
+            const okMsg = '✅ המתכון חולץ מהתמונה. כדאי לעבור עליו לפני השמירה.';
+            setStatus('text-amber-800', '⏳ קורא את המתכון מהתמונה… זה יכול לקחת עד דקה');
+            btn.disabled = true;
+            try {
+                const image = await imageToJpegBase64(file);
+                const res = await api('POST', '/scan', { image, mediaType: 'image/jpeg' });
+                const data = await res.json();
+                const list = Array.isArray(data.recipes) ? data.recipes : [];
+                if (list.length === 0) {
+                    setStatus('text-red-600', 'לא נמצא מתכון בתמונה. נסו צילום ישר וקרוב יותר.');
+                } else if (list.length === 1) {
+                    fillFormFromScan(list[0]);
+                    setStatus('text-green-700', okMsg);
+                } else {
+                    statusDiv.className = 'text-xs mt-2 font-medium block text-amber-800';
+                    statusDiv.innerHTML = '<div class="mb-2">נמצאו כמה מתכונים בתמונה – בחרו אחד:</div><div class="flex flex-col gap-2">' +
+                        list.map((r, i) => `<button type="button" data-testid="scan-choice" data-i="${i}" class="bg-white border border-amber-400 text-amber-900 rounded-lg px-3 py-2 text-sm font-semibold text-right hover:bg-amber-100">${escapeHtml(r.name)}</button>`).join('') + '</div>';
+                    statusDiv.querySelectorAll('[data-testid="scan-choice"]').forEach(b => b.addEventListener('click', () => {
+                        fillFormFromScan(list[+b.dataset.i]);
+                        setStatus('text-green-700', okMsg);
+                    }));
+                }
+            } catch (e) {
+                const st = e && e.status;
+                setStatus('text-red-600',
+                    st === 503 ? 'צילום מתכונים עדיין לא הופעל בשרת (חסר מפתח API).' :
+                    (st === 413 || st === 400) ? 'התמונה גדולה מדי או לא נתמכת.' :
+                    'לא הצלחנו לקרוא את התמונה. נסו שוב.');
+            } finally {
+                btn.disabled = false;
+                input.value = '';
+            }
         }
 
         // חילוץ מטקסט שהמשתמש הדביק (עובד גם כשהאתר חוסם גישה אוטומטית)
