@@ -163,6 +163,42 @@
     return out;
   }
 
+  // ---------- כמויות רכיבים ----------
+  // יש אתרים (למשל foodsdictionary) שב-JSON-LD שלהם רק שמות הרכיבים, והכמות מופיעה רק ברשימה בדף:
+  // "שיבולת שועל - 1¼ כוסות - סה"כ (156 גרם)". מוצאים בדף רשימה שמתאימה לרכיבים ולוקחים ממנה את השורות המלאות.
+  // lists: [[{ text, names: [title, ...] }, ...], ...] (רשימה = ul/ol בדף, names = שמות נוספים של הפריט, כמו title)
+  const AMOUNT_RE = /[\d½⅓⅔¼¾⅛]|(?:^|\s)(?:כוס|כוסות|כף|כפות|כפית|כפיות|גרם|ק"ג|קילו|מ"ל|ליטר|יחידה|יחידות|חבילה|חבילות|קורט|חופן|שקית|שקיות|פחית|קופסה|חצי|רבע|שליש)(?=\s|$|[(),.])/;
+  const nameNorm = s => cmpNorm(String(s == null ? '' : s).replace(/%60/g, '`').replace(/[`‘’]/g, ''));
+  const isGroupHead = t => /[:：]\s*$/.test(t);
+  const tidyLine = t => String(t == null ? '' : t).replace(/\s*\n\s*/g, ' – ').replace(/\s*-\s*סה["״]?כ\s*/g, ' ').replace(/[\s ]+/g, ' ').trim();
+
+  function itemMatches(ing, item) {
+    const n = nameNorm(ing);
+    if (n.length < 2) return false;
+    const names = [item.text, ...(item.names || [])].map(nameNorm);
+    return names.some(x => x === n || x.startsWith(n + ' '));
+  }
+
+  function addIngredientAmounts(ingredients, lists) {
+    if (!Array.isArray(ingredients) || !Array.isArray(lists)) return ingredients;
+    const items = ingredients.filter(t => !isGroupHead(t));
+    if (!items.length || items.filter(t => AMOUNT_RE.test(t)).length * 2 >= items.length) return ingredients;
+    let best = null, bestScore = 0;
+    for (const list of lists) {
+      if (!Array.isArray(list) || list.length !== items.length) continue;
+      if (list.filter(it => AMOUNT_RE.test(String(it && it.text || ''))).length * 2 < list.length) continue;
+      const score = items.filter((ing, k) => itemMatches(ing, list[k] || {})).length;
+      if (score * 2 >= items.length && score > bestScore) { best = list; bestScore = score; }
+    }
+    if (!best) return ingredients;
+    let k = 0;
+    return ingredients.map(ing => {
+      if (isGroupHead(ing)) return ing;
+      const line = tidyLine(best[k++].text);
+      return line && AMOUNT_RE.test(line) ? line : ing;
+    });
+  }
+
   // ---------- ניקוי הוראות ----------
   function cleanInstructions(text, recipeName) {
     const name = norm(recipeName);
@@ -244,7 +280,7 @@
     return issues;
   }
 
-  const RecipeRules = { classifyLine, parseIngredients, cleanInstructions, cleanRecipe, checkRecipe, isInsHead, addIngredientGroups };
+  const RecipeRules = { classifyLine, parseIngredients, cleanInstructions, cleanRecipe, checkRecipe, isInsHead, addIngredientGroups, addIngredientAmounts };
   if (typeof module !== 'undefined' && module.exports) module.exports = RecipeRules;
   root.RecipeRules = RecipeRules;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -173,6 +173,45 @@ test.describe('recipe rules', () => {
       expect(JSON.stringify(junk.lines)).toContain('בחר הכל');
     });
   });
+  test.describe('addIngredientAmounts', () => {
+    const run = (page, ing, lists) => page.evaluate(([i, l]) => RecipeRules.addIngredientAmounts(i, l), [ing, lists]);
+    const NAMES = ['שיבולת שועל', 'קמח חיטה מלא', 'ביצה שלמה - טריה', 'שוקולד צ%60יפס'];
+    const LIST = [
+      { text: 'שיבולת שועל - 1¼ כוסות - סה"כ (156 גרם)\nקוואקר', names: ['שיבולת שועל'] },
+      { text: 'קמח חיטה מלא - 1/2 כוס - סה"כ (78 גרם)', names: ['קמח חיטה מלא'] },
+      { text: 'ביצים - 2 יחידות', names: ['ביצה שלמה - טריה'] },
+      { text: 'צמקאו צ`יפס - 1/2 כוס', names: ['שוקולד צ%60יפס'] },
+    ];
+
+    test('takes the full lines from the matching page list', async ({ page }) => {
+      const nav = [{ text: 'בית', names: [] }, { text: 'מתכונים', names: [] }, { text: 'עוגיות', names: [] }, { text: 'צור קשר', names: [] }];
+      const res = await run(page, NAMES, [nav, LIST]);
+      expect(res).toEqual([
+        'שיבולת שועל - 1¼ כוסות (156 גרם) – קוואקר',
+        'קמח חיטה מלא - 1/2 כוס (78 גרם)',
+        'ביצים - 2 יחידות',
+        'צמקאו צ`יפס - 1/2 כוס',
+      ]);
+    });
+
+    test('keeps group headings in place', async ({ page }) => {
+      const res = await run(page, [NAMES[0], NAMES[1], 'לציפוי:', NAMES[2], NAMES[3]], [LIST]);
+      expect(res[2]).toBe('לציפוי:');
+      expect(res[3]).toBe('ביצים - 2 יחידות');
+    });
+
+    test('unchanged when the ingredients already have amounts', async ({ page }) => {
+      const ing = ['2 כוסות קמח', '1 כוס סוכר', 'מלח', 'שמן'];
+      expect(await run(page, ing, [LIST])).toEqual(ing);
+    });
+
+    test('unchanged when no page list matches', async ({ page }) => {
+      expect(await run(page, NAMES, [LIST.slice(0, 3)])).toEqual(NAMES);
+      const other = LIST.map((it, k) => ({ text: 'משהו אחר ' + (k + 1) + ' כוסות', names: [] }));
+      expect(await run(page, NAMES, [other])).toEqual(NAMES);
+    });
+  });
+
   test.describe('addIngredientGroups', () => {
     const CAKE = ["¾ כוס אבקת שוקולית", "¼ כוס אבקת קקאו", "1 כפית אבקת נס קפה", "2 כוסות מים, מתוכם ½ כוס מים רותחים ו- ½1 כוסות מים פושרים", "½1 כוסות סוכר", "1 כוס שמן", "2 ביצים גדולות (או 3 קטנות)", "1 כפית תמצית ווניל", "2 כוסות קמח", "1 שקית אבקת אפייה", "½ כפית מלח"];
     const COAT = ['150 גרם שוקולד מריר שבור לקוביות', '150 מ"ל (כ- ½ כוס) שמנת מתוקה או קרם קוקוס'];
